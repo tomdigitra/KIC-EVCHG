@@ -117,7 +117,7 @@ input:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px soli
     <h2>최근 올린 기록 (이 폰)</h2>
     <ul id="hist"></ul>
   </section>
-  <p class="ver">v1.0 웹</p>
+  <p class="ver">v1.1 웹</p>
 </main>
 
 <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="sheet" id="sheet"></div></div>
@@ -306,6 +306,7 @@ const KP = {
     const all = lines.map(l => l.text).join(' ').toLowerCase();
     if (/c[o0]mpl|ompleted|mplet|충전\s?완료/.test(all)) return 'done';
     if (/charg|harging|충전\s?중/.test(all)) return 'charging';
+    if (/p[o0]ss|ssib|sible|충전\s?가능/.test(all)) return 'ready';   // 충전가능 / Possible: 꽂기 전 화면
     return 'unknown';
   },
 };
@@ -314,54 +315,124 @@ window.KP = KP;
 /* 사진 → 1차 인식(전체, 띄엄띄엄 글자 모드)으로 kWh 글자 위치를 찾고
    → 그 주변(충전기 화면)을 잘라 확대해서 2차 인식으로 값과 화면 상태를 읽는다 */
 function findAnchor(lines) {
+  // good: 'kWh'나 Completed/Charging/Possible 글자를 찾음. weak: 숫자만 찾음 (잘못 읽은 것일 수 있음)
   const a = KP.pick(lines);
-  return a ? a.l : lines.find(l => /c[o0]mpl|mplet|charg/i.test(l.text)) || lines.find(l => /kwh/i.test(l.text) && l.height > 4) || null;
+  if (a && a.hasKwh) return { l: a.l, good: true };
+  const t = lines.find(l => /c[o0]mpl|mplet|harg|ssib/i.test(l.text) && l.height > 6) || lines.find(l => /kwh/i.test(l.text) && l.height > 6);
+  if (t) return { l: t, good: true };
+  return a ? { l: a.l, good: false } : null;
 }
-async function analyze(img) {
-  const W = img.naturalWidth, H = img.naturalHeight;
-  // 사진마다 잘 읽히는 크기/명암이 달라서 몇 가지로 바꿔 가며 찾는다 (n: 명암 늘림, g: 흑백만, i: 반전)
-  let l1 = [], anchor = null, s1 = 1;
-  const tries1 = [[2000, 'n'], [1600, 'i'], [2400, 'g'], [2800, 'n']];
+/* 기울어진 사진용: 돌린 사진을 만든다 (폰 메모리 때문에 긴 변 2600px 이하로) */
+function rotated(img, deg) {
+  const W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
+  const k = Math.min(1, 2600 / Math.max(W, H)), a = deg * Math.PI / 180, cs = Math.abs(Math.cos(a)), sn = Math.abs(Math.sin(a));
+  const w = W * k, h = H * k, c = document.createElement('canvas');
+  c.width = Math.round(w * cs + h * sn); c.height = Math.round(w * sn + h * cs);
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+  g.fillStyle = '#808080'; g.fillRect(0, 0, c.width, c.height);
+  g.translate(c.width / 2, c.height / 2); g.rotate(a);
+  g.drawImage(canvasOf(img, 0, 0, W, H, w, h, false), -w / 2, -h / 2);
+  return c;
+}
+async function analyze(img0) {
+  // 사진마다 잘 읽히는 크기/명암/기울기가 달라서 몇 가지로 바꿔 가며 찾는다
+  // [돌릴 각도, 긴 변 크기, 처리] c: 어두운 화면의 색 글자만 뽑기, n: 명암 늘림, g: 흑백만, i: 반전
+  const tries1 = [[0, 2000, 'c'], [0, 1600, 'c'], [7, 2000, 'c'], [-7, 2000, 'c'], [0, 2000, 'n'],
+    [14, 2000, 'c'], [-14, 2000, 'c'], [0, 2800, 'c'], [0, 1600, 'i'], [0, 2400, 'g']];
+  let img = img0, W = 0, H = 0, l1 = [], anchor = null, s1 = 1, weak = null;
+  const rots = {};
   for (let i = 0; i < tries1.length; i++) {
-    const [side, mode] = tries1[i];
+    const [deg, side, mode] = tries1[i];
     if (i) $('busyTxt').textContent = `충전량을 다시 찾는 중... (${i + 1}/${tries1.length})`;
-    s1 = side / Math.max(W, H);
-    l1 = await ocr(prep(img, 0, 0, W, H, s1, mode), '11');
-    anchor = findAnchor(l1);
-    if (anchor) break;
+    const src = deg ? (rots[deg] = rots[deg] || rotated(img0, deg)) : img0;
+    const w = src.naturalWidth || src.width, h = src.naturalHeight || src.height, s = side / Math.max(w, h);
+    const l = await ocr(prep(src, 0, 0, w, h, s, mode), '11');
+    const a = findAnchor(l);
+    if (a && (a.good || !weak)) {
+      const cur = { img: src, W: w, H: h, l1: l, anchor: a.l, s1: s };
+      if (a.good) { ({ img, W, H, l1, anchor, s1 } = cur); weak = null; break; }
+      weak = cur;
+    }
+    if (!i) l1 = l;
   }
-  if (!anchor) return { lines: l1, box: null };
+  if (weak) ({ img, W, H, l1, anchor, s1 } = weak);
+  if (!anchor) return { lines: l1, box: null, img: img0 };
   $('busyTxt').textContent = '충전량을 확인하는 중...';
   // 원본 좌표로 환산한 기준 글자 줄 주변을 충전기 화면으로 본다
   const h = anchor.height / s1, cx = (anchor.left + anchor.right) / 2 / s1, top = anchor.top / s1;
   const x0 = Math.max(0, cx - 11 * h), x1 = Math.min(W, cx + 11 * h);
   const y0 = Math.max(0, top - 9 * h), y1 = Math.min(H, top + 5.5 * h);
   const box = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
-  if (box.w * box.h > W * H * 0.8 || box.w < 20 || box.h < 20) return { lines: l1, box: null };
+  if (box.w * box.h > W * H * 0.8 || box.w < 20 || box.h < 20) return { lines: l1, box: null, img: img0 };
   // 잘라낸 화면을 3가지로 읽어 가장 많이 나온 값을 고른다 (숫자 하나 잘못 읽는 것 방지)
   let l2 = [];
   const votes = new Map();
-  const tries = [[1200, 'n'], [1000, 'g'], [1400, 'i'], [900, 'n'], [1600, 'g']];
+  const tries = [[1200, 'C'], [1200, 'c'], [1000, 'C'], [1200, 'B'], [1200, 'n'], [1000, 'g'], [1400, 'i']];
   for (let i = 0; i < tries.length; i++) {
     const [side, mode] = tries[i];
     const l = await ocr(prep(img, box.x, box.y, box.w, box.h, side / box.w, mode), '11');
     l2 = l2.concat(l);
     const p = KP.pick(l);
-    if (p) votes.set(p.v, (votes.get(p.v) || 0) + 1);
+    // kWh가 같이 읽힌 값은 더 믿는다
+    if (p) votes.set(p.v, (votes.get(p.v) || 0) + (p.hasKwh ? 2 : 1));
     const best = Math.max(0, ...votes.values());
-    if (best >= 2 && KP.status(l2) !== 'unknown') break;
-    if (i >= 2 && best >= 2) break;
+    if (best >= 3 && KP.status(l2) !== 'unknown') break;
+    if (i >= 3 && best >= 2) break;
   }
-  let p2 = null, n = 0;
+  // 한 번만, 그것도 kWh 없이 읽힌 값은 틀린 값일 때가 많아 쓰지 않는다 (틀린 값보다 빈칸이 낫다)
+  let p2 = null, n = 1;
   for (const [v, c] of votes) if (c > n) { p2 = { v }; n = c; }
-  return { lines: l1, lines2: l2, p2, box };
+  return { lines: l1, lines2: l2, p2, box, img };
 }
 function prep(img, x, y, w, h, s, mode) {
   const c = canvasOf(img, x, y, w, h, w * s, h * s, false);
   const g = c.getContext('2d', { willReadFrequently: true });
+  // c/C/B: 색 글자 뽑기 (C·B는 글자가 화면 대부분인 잘라낸 사진용, B는 큰 얼룩 빼기). 크게 키울 때는 도트가 이미 뭉개져 있어 흐림 없이
+  if (mode === 'c' || mode === 'C' || mode === 'B') { colorText(g, c.width, c.height, s < 1.5 ? 1 : 0, mode === 'c' ? 0.97 : 0.99, mode === 'B'); return c; }
   if (mode === 'g') grayOnly(g, c.width, c.height); else grayNormalize(g, c.width, c.height);
   if (mode === 'i') invert(c);
   return c;
+}
+/* 충전기 화면: 어두운 바탕에 초록/파랑 점(도트) 글자, 유리에 비친 사람·하늘, 먼지.
+   - 색 글자만 남기기: max(G,B) - R  (흰 먼지·회색 바탕·붉은 반사는 0 근처)
+   - 도트 사이 틈 메우기: 작은 상자 흐림
+   - 밝은 쪽 1~3%를 글자로 보고 늘려서 흰 바탕 검은 글자로 만든다 (초록 막대 때문에 맨 위값은 쓰지 않음) */
+function colorText(g, w, h, r, pct, bgSub) {
+  const d = g.getImageData(0, 0, w, h), p = d.data, n = w * h;
+  let f = new Float32Array(n);
+  for (let i = 0, j = 0; j < n; i += 4, j++) f[j] = Math.max(0, Math.max(p[i + 1], p[i + 2]) - p[i]);
+  const t = new Float32Array(n);
+  for (let y = 0; y < h; y++) {
+    const o = y * w; let s = 0;
+    for (let x = -r; x < w; x++) { if (x + r < w) s += f[o + x + r]; if (x - r - 1 >= 0) s -= f[o + x - r - 1]; if (x >= 0) t[o + x] = s; }
+  }
+  for (let x = 0; x < w; x++) {
+    let s = 0;
+    for (let y = -r; y < h; y++) { if (y + r < h) s += t[(y + r) * w + x]; if (y - r - 1 >= 0) s -= t[(y - r - 1) * w + x]; if (y >= 0) f[y * w + x] = s; }
+  }
+  // B: 넓은 범위 평균(유리에 비친 하늘·건물 같은 큰 얼룩)을 빼서 글자만 남긴다
+  if (bgSub) {
+    const R = Math.max(2, Math.round(Math.max(w, h) / 40)), bg = boxBlur(f, w, h, R);
+    for (let j = 0; j < n; j++) f[j] = Math.max(0, f[j] - bg[j]);
+  }
+  const srt = Float32Array.from(f).sort(), lo = srt[Math.floor(n * 0.5)], hi = Math.max(lo + 1, srt[Math.floor(n * pct)]);
+  for (let i = 0, j = 0; j < n; i += 4, j++) {
+    const v = Math.max(0, Math.min(1, (f[j] - lo) / (hi - lo)));
+    p[i] = p[i + 1] = p[i + 2] = 255 - ((v * 255) | 0);
+  }
+  g.putImageData(d, 0, 0);
+}
+function boxBlur(src, w, h, r) {
+  const f = new Float32Array(w * h), t = new Float32Array(w * h), k = 1 / (2 * r + 1);
+  for (let y = 0; y < h; y++) {
+    const o = y * w; let s = 0;
+    for (let x = -r; x < w; x++) { if (x + r < w) s += src[o + x + r]; if (x - r - 1 >= 0) s -= src[o + x - r - 1]; if (x >= 0) t[o + x] = s * k; }
+  }
+  for (let x = 0; x < w; x++) {
+    let s = 0;
+    for (let y = -r; y < h; y++) { if (y + r < h) s += t[(y + r) * w + x]; if (y - r - 1 >= 0) s -= t[(y - r - 1) * w + x]; if (y >= 0) f[y * w + x] = s * k; }
+  }
+  return f;
 }
 function grayOnly(g, w, h) {
   const d = g.getImageData(0, 0, w, h), p = d.data;
@@ -391,7 +462,7 @@ async function onPhoto(file) {
   } catch (e) { console.error(e); }
   // 올릴 사진: 충전기 화면 부분만 잘라 확대 (못 찾으면 원본 축소)
   const up = res && res.box
-    ? canvasOf(img, res.box.x, res.box.y, res.box.w, res.box.h, 1200, res.box.h * 1200 / res.box.w)
+    ? canvasOf(res.img, res.box.x, res.box.y, res.box.w, res.box.h, 1200, res.box.h * 1200 / res.box.w)
     : canvasOf(img, 0, 0, img.naturalWidth, img.naturalHeight, ...fit(img.naturalWidth, img.naturalHeight, 1600));
   showImg(up);
   photoBlob = await toBlob(up, 0.88);
@@ -399,19 +470,26 @@ async function onPhoto(file) {
 
   if (!res) { manual('글자 인식을 하지 못했습니다. 충전량을 직접 입력해 주세요.'); return; }
   const all = res.lines.concat(res.lines2 || []);
-  const p = res.p2 || KP.pick(res.lines);
+  const p1 = KP.pick(res.lines), p = res.p2 || (p1 && p1.hasKwh ? p1 : null);
   const s = KP.status(all);
+  // 충전가능(꽂기 전)·충전중 화면의 숫자는 이번 충전량이 아니므로 넣지 않는다
+  if (s === 'ready' || s === 'charging') {
+    manual('충전완료 화면이 아니어서 충전량을 넣지 않았습니다.');
+    badge(s === 'ready' ? '충전가능 화면 (꽂기 전)' : '충전중 화면', 'wn');
+    const again = await sheet(`<h3>충전완료 화면이 아닙니다</h3><p>${s === 'ready' ? '충전가능(Possible) 화면, 즉 충전기를 꽂기 전 화면으로 보입니다.' : '아직 충전중(Charging) 화면으로 보입니다.'}\n\n충전이 끝난 뒤 충전완료(Completed) 화면을 찍어 주세요.</p>`,
+      [{ t: '직접 입력', v: 'keep' }, { t: '다시 촬영', pri: true, v: 'again' }]);
+    if (again === 'again') $('fCam').click();
+    return;
+  }
   if (p) {
     $('kwh').value = p.v.toFixed(2); $('kwhLbl').textContent = '충전량 (자동 인식, 틀리면 고쳐 주세요)'; $('kwhBox').classList.add('auto');
     status(res.box ? '' : '화면 영역을 찾지 못해 사진 전체를 올립니다.');
   } else manual('충전량을 읽지 못했습니다. 직접 입력해 주세요.');
-  if (s === 'done') badge('충전완료 화면 확인됨', 'ok');
-  else {
-    badge(s === 'charging' ? '충전중 화면' : '화면 상태 확인 안 됨', 'wn');
-    const again = await sheet(`<h3>충전완료 사진이 아닌 것 같습니다</h3><p>${s === 'charging' ? '충전중(Charging) 화면으로 보입니다.' : '충전완료 화면인지 확인하지 못했습니다.'}\n\n충전이 끝난 뒤 충전완료 화면을 다시 찍을까요?</p>`,
-      [{ t: '그대로 사용', v: 'keep' }, { t: '다시 촬영', pri: true, v: 'again' }]);
-    if (again === 'again') $('fCam').click();
-  }
+  if (s === 'done') { badge('충전완료 화면 확인됨', 'ok'); return; }
+  badge('화면 상태 확인 안 됨', 'wn');
+  const again = await sheet(`<h3>충전완료 화면인지 확인하지 못했습니다</h3><p>사진에서 '충전완료 / Completed' 글자를 찾지 못했습니다.\n\n충전완료 화면이 맞으면 [그대로 사용]을, 아니면 다시 찍어 주세요.</p>`,
+    [{ t: '그대로 사용', v: 'keep' }, { t: '다시 촬영', pri: true, v: 'again' }]);
+  if (again === 'again') $('fCam').click();
 }
 function manual(msg) { $('kwh').value = ''; $('kwhLbl').textContent = '충전량 (직접 입력)'; $('kwhBox').classList.remove('auto'); status(msg); }
 function fit(w, h, max) { const s = Math.min(1, max / Math.max(w, h)); return [w * s, h * s]; }
