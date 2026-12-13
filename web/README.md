@@ -1,5 +1,10 @@
 # EV 충전기록 웹앱 (설치 없이 브라우저로)
 
+> **화면 주소는 GitHub Pages(`https://tomdigitra.github.io/KIC-EVCHG/`)** 입니다. 화면 파일은 저장소의 `docs/index.html`이고,
+> Apps Script(Code.gs)는 사진 업로드와 잔디 전송만 맡습니다(`doPost`). 이렇게 하면 "Google Apps Script 사용자가 만들었습니다" 경고가 뜨지 않습니다.
+> `docs/index.html` 맨 아래 `API_URL`에 Apps Script 웹 앱 주소(…/exec)를 넣어야 합니다.
+> Code.gs를 고친 뒤에는 [배포] → [배포 관리] → 연필 → 버전 "새 버전" → [배포] (주소는 그대로 유지됨).
+
 아이폰·안드로이드 어느 폰이든 링크만 열면 쓰는 웹앱. 구글 Apps Script로 무료로 올린다.
 안드로이드 앱(KIC EVCHG v0.3.0)과 같은 기능: 촬영/앨범 → 충전량 자동 인식(고칠 수 있음) → 차량 선택 → 잔디 "전기차 충전 기록" 토픽에 사진과 함께 올리기.
 

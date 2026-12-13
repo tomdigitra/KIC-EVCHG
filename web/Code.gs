@@ -23,6 +23,24 @@ function doGet() {
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
+/**
+ * GitHub Pages 화면(docs/index.html)에서 부르는 입구.
+ * 화면은 {fn, args}를 text/plain으로 보내고, 결과를 {ok, result} 또는 {ok:false, error}로 받는다.
+ */
+function doPost(e) {
+  let out;
+  try {
+    const req = JSON.parse(e.postData.contents);
+    const fns = { uploadImage: uploadImage, postRecord: postRecord, postTest: postTest };
+    const f = fns[req.fn];
+    if (!f) throw new Error('알 수 없는 요청입니다.');
+    out = { ok: true, result: f.apply(null, req.args || []) };
+  } catch (err) {
+    out = { ok: false, error: err && err.message ? err.message : String(err) };
+  }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
 /** 사진(JPEG base64)을 ImgBB에 올리고 이미지 주소를 돌려준다. */
 function uploadImage(base64, name) {
   if (!base64 || base64.length > 8 * 1024 * 1024) throw new Error('사진이 없거나 너무 큽니다.');
