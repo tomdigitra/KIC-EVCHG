@@ -7,9 +7,9 @@
  */
 const CONFIG = {
   // 잔디 "전기차 충전 기록" 토픽의 Incoming Webhook
-  WEBHOOK: 'https://wh.jandi.com/connect-api/webhook/14156049/512b0667bb8fc7f4206fa8c27c4ca093',
+  WEBHOOK: '여기에_잔디_웹훅_URL',
   // 사진 업로드용 ImgBB API 키 (api.imgbb.com 에서 무료 발급)
-  IMGBB_KEY: '077e531f784c9bac9b7466caa99e7351',
+  IMGBB_KEY: '여기에_ImgBB_키',
   // 차량 이름 (차가 바뀌면 여기만 고치고 [배포 > 배포 관리 > 수정 > 새 버전])
   CARS: ['GV70', 'PV5'],
   APP_TITLE: 'EV 충전기록',
