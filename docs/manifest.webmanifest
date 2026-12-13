@@ -1,0 +1,19 @@
+{
+  "id": "/KIC-EVCHG/",
+  "name": "EV 충전기록",
+  "short_name": "EV 충전기록",
+  "description": "회사 전기차 충전 기록을 잔디에 올리는 앱",
+  "lang": "ko",
+  "start_url": "/KIC-EVCHG/",
+  "scope": "/KIC-EVCHG/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#EEF2F5",
+  "theme_color": "#1F2B3A",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

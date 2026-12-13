@@ -5,6 +5,14 @@
 <base target="_top">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EV 충전기록</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1F2B3A">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="EV 충전기록">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <style>
 :root{--navy:#1F2B3A;--mint:#49D98D;--mintd:#1F7A55;--mintink:#10261A;--ink:#1E2530;--muted:#5A6573;--sub:#9FB0C3;--line:#C9D2DC;--soft:#E3E8ED;--surface:#EEF2F5;--pv:#2A3442;--warn:#E8A33D;--err:#D64545}
 *{box-sizing:border-box;min-width:0}
@@ -117,7 +125,7 @@ input:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px soli
     <h2>최근 올린 기록 (이 폰)</h2>
     <ul id="hist"></ul>
   </section>
-  <p class="ver">v1.1 웹</p>
+  <p class="ver">v1.2 웹</p>
 </main>
 
 <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="sheet" id="sheet"></div></div>
@@ -543,6 +551,11 @@ renderHeader(); renderCars(); renderHist();
 if (!st.get('name', '')) askName(true);
 // 글자 인식 엔진을 미리 내려받아 둔다 (첫 촬영 때 기다리지 않게)
 setTimeout(() => { if (window.Tesseract) getWorker().catch(() => {}); }, 300);
+}
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
 </script>
 </body>
