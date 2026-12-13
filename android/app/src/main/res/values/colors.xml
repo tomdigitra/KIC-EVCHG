@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ITAD 홈페이지 색상 기반 -->
+    <color name="navy">#1F2B3A</color>
+    <color name="mint">#49D98D</color>
+    <color name="mint_dark">#1F7A55</color>
+    <color name="mint_ink">#10261A</color>
+    <color name="ink">#1E2530</color>
+    <color name="muted">#5A6573</color>
+    <color name="header_sub">#9FB0C3</color>
+    <color name="line">#C9D2DC</color>
+    <color name="line_soft">#E3E8ED</color>
+    <color name="surface">#EEF2F5</color>
+    <color name="preview_bg">#2A3442</color>
+    <color name="warn">#E8A33D</color>
+    <color name="ic_launcher_background">#1F2B3A</color>
+    <color name="brand">#1F2B3A</color>
+</resources>
